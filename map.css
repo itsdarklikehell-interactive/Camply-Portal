@@ -18,6 +18,7 @@
    BARRE D'OUTILS
    ══════════════════════════════════════════════════════════════ */
 .map-toolbar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -28,6 +29,10 @@
   z-index: 10;
   flex-wrap: wrap;
 }
+/* Le z-index de la barre crée un contexte qui enferme son menu sous les
+   marqueurs. Quand il est ouvert, laisser le panneau jouer au premier plan
+   avec son propre z-index, sans élever toute la barre. */
+.map-toolbar.layers-open { z-index: auto; }
 
 /* Groupe de boutons zoom */
 .map-zoom-group {
@@ -146,6 +151,81 @@
 }
 .map-viewport:active { cursor: grabbing; }
 .map-viewport.adding-marker { cursor: crosshair; }
+.map-viewport.map-marker-placement-mode { cursor: crosshair; }
+.map-viewport.map-area-drawing { cursor: crosshair; }
+
+.map-area-draw-btn.active { color: var(--accent); border-color: var(--accent); }
+
+#map-area-draw-hint {
+  position: absolute;
+  z-index: 80;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 9px 12px;
+  color: var(--text);
+  background: var(--bg2);
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.4);
+  font-size: 12px;
+  text-align: center;
+}
+#map-area-draw-hint button {
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  padding: 4px 8px;
+  color: var(--accent2);
+  background: var(--bg3);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#map-area-draw-hint button:hover,
+#map-area-draw-hint button.primary { border-color: var(--accent); color: var(--text); }
+#map-area-draw-hint button.primary { background: var(--accent2); color: #fff; }
+
+#map-move-hint {
+  position: absolute;
+  z-index: 80;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  max-width: calc(100% - 24px);
+  padding: 9px 12px;
+  color: var(--text);
+  background: var(--bg2);
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.4);
+  font-size: 12px;
+  text-align: center;
+}
+#map-move-hint button,
+.map-move-undo-btn {
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  padding: 4px 8px;
+  color: var(--accent2);
+  background: var(--bg3);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#map-move-hint button:hover,
+.map-move-undo-btn:hover { border-color: var(--accent); color: var(--text); }
+.map-move-undo-btn { margin-left: 8px; padding: 2px 7px; }
 
 .map-no-access {
   position: absolute;
@@ -172,6 +252,52 @@
 .map-canvas {
   position: absolute;
   transform-origin: 0 0;
+}
+
+.map-areas-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.map-area-shape { pointer-events: visibleFill; cursor: pointer; }
+.map-area-shape:hover { filter: brightness(1.12); }
+.map-area-label {
+  fill: #fff;
+  font-family: var(--font-body);
+  font-size: 18px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  paint-order: stroke;
+  stroke: rgba(0,0,0,.72);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.map-area-draft {
+  fill: rgba(76,139,245,.18);
+  stroke: #8db9ff;
+  stroke-width: 2.5;
+  stroke-dasharray: 7 5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.map-area-draft-point {
+  fill: #fff;
+  stroke: #4c8bf5;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.map-area-pending {
+  stroke-width: 2.5;
+  stroke-dasharray: 7 5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 
 /* Image de la carte */
@@ -229,6 +355,8 @@
   filter: drop-shadow(0 3px 8px rgba(0,0,0,0.8)) brightness(1.15);
   z-index: 20;
 }
+.map-marker--move-source { opacity: .55; }
+.map-marker-placement-mode .map-marker { cursor: crosshair; }
 /* Formes sans pointe basse (cercle, losange, etc.) : c'est le centre
    de la forme qui désigne la position, pas la pointe. */
 .map-marker--anchor-center {
@@ -416,6 +544,23 @@
 }
 .map-popup-edit-btn:hover { border-color: var(--accent); color: var(--accent); }
 
+.map-popup-move-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  color: var(--text2);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 10px;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.map-popup-move-btn:hover { border-color: var(--accent); color: var(--accent); }
+
 .map-popup-delete-btn {
   display: inline-flex;
   align-items: center;
@@ -449,6 +594,42 @@
   animation: fadeIn 0.15s ease;
 }
 #map-marker-modal.open { display: flex; }
+
+#map-area-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  background: rgba(0, 0, 0, .6);
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: fadeIn .15s ease;
+}
+#map-area-modal.open { display: flex; }
+#map-area-modal-panel {
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 24px 80px rgba(0,0,0,.5);
+  animation: slideUp .18s ease;
+}
+.map-area-style-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.map-area-color-swatches { min-height: 28px; gap: 6px; }
+.map-area-color-swatch {
+  appearance: none;
+  padding: 0;
+  border-radius: 50%;
+}
+.map-area-opacity-field label { display: flex; justify-content: space-between; }
+.map-area-opacity-field input[type="range"] { accent-color: var(--accent); padding: 0; }
+.map-area-delete-btn { margin-right: auto; color: var(--danger, #e06a6a); }
+.map-area-delete-btn:hover { border-color: var(--danger, #e06a6a); color: var(--danger, #e06a6a); }
+#map-area-delete-btn[hidden] { display: none; }
 
 #map-marker-modal-panel {
   background: var(--bg2);
@@ -649,6 +830,75 @@
   color: var(--accent);
 }
 
+.map-layers-menu { position: relative; }
+.map-layers-panel {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 1000;
+  width: min(390px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  padding: 14px;
+  color: var(--text);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.32);
+}
+.map-layers-panel.open { display: block; }
+.map-layers-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.map-layers-panel-heading strong { font-family: var(--font-display); font-size: 13px; }
+.map-layers-hint { margin: 8px 0 12px; color: var(--text3); font-size: 11px; line-height: 1.45; }
+.map-layers-list { display: flex; flex-direction: column; gap: 6px; }
+.map-layers-empty { padding: 12px 4px; color: var(--text3); font-size: 12px; }
+.map-layer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.map-layer-row.selected { border-color: var(--accent); }
+.map-layer-row.hidden { opacity: 0.72; }
+.map-layer-row-main { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; cursor: pointer; }
+.map-layer-row-main input { accent-color: var(--accent); flex: 0 0 auto; }
+.map-layer-row-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.map-layer-row-title { overflow: hidden; color: var(--text); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.map-layer-row-meta { overflow: hidden; color: var(--text3); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.map-layer-row-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.map-layer-use-btn, .map-layer-icon-btn, .map-layer-add-btn {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text2);
+  background: var(--bg2);
+  font: inherit;
+  cursor: pointer;
+}
+.map-layer-use-btn { padding: 4px 7px; font-size: 10px; }
+.map-layer-use-btn.active { color: var(--accent); border-color: var(--accent); }
+.map-layer-icon-btn { width: 25px; height: 25px; padding: 0; font-size: 15px; line-height: 1; }
+.map-layer-icon-btn:hover, .map-layer-use-btn:hover, .map-layer-add-btn:hover { border-color: var(--accent); color: var(--accent); }
+.map-layer-icon-btn.danger:hover { border-color: var(--danger, #d66); color: var(--danger, #d66); }
+.map-layer-create-form { display: flex; gap: 6px; margin-top: 12px; }
+.map-layer-create-form input {
+  min-width: 0;
+  flex: 1;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--bg);
+  font: inherit;
+  font-size: 11px;
+}
+.map-layer-create-form input:focus { outline: none; border-color: var(--accent); }
+.map-layer-add-btn { padding: 6px 9px; font-size: 11px; white-space: nowrap; }
+.map-visibility-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
 /* Switch public/privé de la couche de marqueurs */
 .map-visibility-btn {
   display: flex;
@@ -725,7 +975,7 @@
 }
 
 /* ══════════════════════════════════════════════════════════════
-   LÉGENDE — Filtre par couleur de marqueur
+   LÉGENDE — Filtres d’affichage de la carte
    ══════════════════════════════════════════════════════════════ */
 .map-legend-panel {
   position: absolute;

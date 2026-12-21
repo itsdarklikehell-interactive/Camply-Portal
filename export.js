@@ -201,15 +201,27 @@ async function _collectChronicleEntries(chronicleIds) {
   return data || [];
 }
 
-async function _collectOwnMapMarkers(mapKeys = null) {
-  if (mapKeys && !mapKeys.length) return [];
+async function _collectOwnMapMarkers(layerIds = null) {
+  if (layerIds && !layerIds.length) return [];
   let query = sb.from('map_markers')
-    .select('id, x, y, name, description, color, map_key')
+    .select('id, x, y, name, description, color, map_key, map_layer_id')
     .eq('user_id', currentUser.id)
     .eq('universe_id', currentUniverse.id);
-  if (mapKeys) query = query.in('map_key', mapKeys);
+  if (layerIds) query = query.in('map_layer_id', layerIds);
   const { data, error } = await query;
   if (error) throw new Error(error.message || 'Erreur de chargement des marqueurs de carte');
+  return data || [];
+}
+
+async function _collectOwnMapAreas(layerIds = null) {
+  if (layerIds && !layerIds.length) return [];
+  let query = sb.from('map_areas')
+    .select('id, name, description, points, fill_color, stroke_color, fill_opacity, linked_type, linked_id, map_key, map_layer_id')
+    .eq('user_id', currentUser.id)
+    .eq('universe_id', currentUniverse.id);
+  if (layerIds) query = query.in('map_layer_id', layerIds);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message || 'Erreur de chargement des aires de carte');
   return data || [];
 }
 
@@ -256,18 +268,23 @@ async function _gatherExportModel(exportContext = { scope: 'universe', campaign:
 
   const visibleOwnLayers = Object.values(mapOwnLayers || {})
     .filter(layer => !campaignScope || campaignScope.map.has(layer.id));
-  const ownMapKeys = [...new Set(visibleOwnLayers.map(layer => layer.map_key).filter(Boolean))];
-  const ownMarkers = await _collectOwnMapMarkers(ownMapKeys);
+  const ownLayerIds = [...new Set(visibleOwnLayers.map(layer => layer.id).filter(Boolean))];
+  const [ownMarkers, ownAreas] = await Promise.all([
+    _collectOwnMapMarkers(ownLayerIds),
+    _collectOwnMapAreas(ownLayerIds),
+  ]);
   const ownLayers = visibleOwnLayers.map(layer => ({
     layer,
-    markers: ownMarkers.filter(m => _normalizeMapKey(m.map_key) === _normalizeMapKey(layer.map_key)),
+    markers: ownMarkers.filter(m => m.map_layer_id === layer.id),
+    areas: ownAreas.filter(area => area.map_layer_id === layer.id),
     source: 'owned'
   }));
   const followedLayers = Object.values(mapFollowedLayers || {})
     .filter(({ layer }) => !campaignScope || campaignScope.map.has(layer.id))
-    .map(({ layer, markers }) => ({
+    .map(({ layer, markers, areas }) => ({
       layer,
-      markers: Object.values(markers || {}).filter(m => _normalizeMapKey(m.map_key) === _normalizeMapKey(layer.map_key)),
+      markers: Object.values(markers || {}),
+      areas: Object.values(areas || {}),
       source: 'followed'
     }));
 
@@ -341,10 +358,11 @@ async function _buildFullZip(model) {
   for (const item of model.mapItems) {
     const layer = item.layer || {};
     const mapLabel = (mapsConfig || []).find(m => m.key === layer.map_key)?.name || layer.map_key || 'default';
-    const name = _safeName(mapLabel, 'carte');
+    const layerLabel = layer.name?.trim() || (layer.is_default ? t('map_layer_default_name') : t('map_layer_unnamed'));
+    const name = _safeName(`${mapLabel}_${layerLabel}`, 'carte');
     const objDir = cartesDir.folder(`${name}_${layer.id || ''}`);
     const lines = [
-      `# ${mapLabel}`,
+      `# ${mapLabel} — ${layerLabel}`,
       '',
       `- Source: ${item.source === 'owned' ? 'propriétaire' : 'abonné'}`,
       ...(layer._owner_name ? [`- Propriétaire: ${layer._owner_name}`] : []),
@@ -361,6 +379,20 @@ async function _buildFullZip(model) {
         lines.push(`- Couleur: ${m.color || '—'}`);
         lines.push('');
         if (m.description) lines.push(m.description, '');
+      });
+    }
+    lines.push('## Aires', '');
+    if (!item.areas?.length) {
+      lines.push('- (aucune aire)', '');
+    } else {
+      item.areas.forEach((area, idx) => {
+        lines.push(`### ${idx + 1}. ${area.name || 'Sans nom'}`);
+        lines.push(`- Remplissage: ${area.fill_color || '—'} (${Math.round(Number(area.fill_opacity || 0) * 100)} %)`);
+        lines.push(`- Bordure: ${area.stroke_color || '—'}`);
+        lines.push(`- Sommets (coordonnées relatives à la carte): ${JSON.stringify(area.points || [])}`);
+        if (area.linked_type && area.linked_id) lines.push(`- Lien: ${area.linked_type} (${area.linked_id})`);
+        if (area.description) lines.push('', area.description);
+        lines.push('');
       });
     }
     objDir.file(`couche_${_safeName(layer.map_key || 'default')}.md`, lines.join('\n'));
@@ -492,10 +524,11 @@ function _buildMarkdownZip(model) {
     for (const item of model.mapItems) {
       const layer = item.layer || {};
       const mapLabel = (mapsConfig || []).find(m => m.key === layer.map_key)?.name || layer.map_key || 'default';
-      const name = _safeName(mapLabel, 'carte');
+      const layerLabel = layer.name?.trim() || (layer.is_default ? t('map_layer_default_name') : t('map_layer_unnamed'));
+      const name = _safeName(`${mapLabel}_${layerLabel}`, 'carte');
       const file = `${name}_${layer.id || ''}.md`;
       const lines = [
-        `# ${mapLabel}`,
+        `# ${mapLabel} — ${layerLabel}`,
         '',
         `- Source: ${item.source === 'owned' ? 'propriétaire' : 'abonné'}`,
         ...(layer._owner_name ? [`- Propriétaire: ${layer._owner_name}`] : []),
@@ -512,6 +545,20 @@ function _buildMarkdownZip(model) {
           lines.push(`- Couleur: ${m.color || '—'}`);
           lines.push('');
           if (m.description) lines.push(m.description, '');
+        });
+      }
+      lines.push('## Aires', '');
+      if (!item.areas?.length) {
+        lines.push('- (aucune aire)', '');
+      } else {
+        item.areas.forEach((area, idx) => {
+          lines.push(`### ${idx + 1}. ${area.name || 'Sans nom'}`);
+          lines.push(`- Remplissage: ${area.fill_color || '—'} (${Math.round(Number(area.fill_opacity || 0) * 100)} %)`);
+          lines.push(`- Bordure: ${area.stroke_color || '—'}`);
+          lines.push(`- Sommets (coordonnées relatives à la carte): ${JSON.stringify(area.points || [])}`);
+          if (area.linked_type && area.linked_id) lines.push(`- Lien: ${area.linked_type} (${area.linked_id})`);
+          if (area.description) lines.push('', area.description);
+          lines.push('');
         });
       }
       cartesDir.file(file, lines.join('\n'));
@@ -653,6 +700,19 @@ function _buildMarkdownSingleFile(model) {
           out.push(`- Position: x=${m.x}, y=${m.y}`);
           out.push(`- Couleur: ${m.color || '—'}`, '');
           if (m.description) out.push(m.description, '');
+        });
+      }
+      out.push('', '#### Aires', '');
+      if (!item.areas?.length) {
+        out.push('- (aucune aire)', '');
+      } else {
+        item.areas.forEach((area, idx) => {
+          out.push(`##### ${idx + 1}. ${area.name || 'Sans nom'}`);
+          out.push(`- Remplissage: ${area.fill_color || '—'} (${Math.round(Number(area.fill_opacity || 0) * 100)} %)`);
+          out.push(`- Bordure: ${area.stroke_color || '—'}`);
+          out.push(`- Sommets (coordonnées relatives à la carte): ${JSON.stringify(area.points || [])}`, '');
+          if (area.linked_type && area.linked_id) out.push(`- Lien: ${area.linked_type} (${area.linked_id})`, '');
+          if (area.description) out.push(area.description, '');
         });
       }
     });
